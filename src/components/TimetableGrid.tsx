@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   TimetableEntry,
@@ -14,6 +14,7 @@ import {
 import {
   Printer,
   Download,
+  FileDown,
   Filter,
   Search,
   Lock,
@@ -24,9 +25,15 @@ import {
   DoorOpen,
   Calendar,
   Sparkles,
-  Layers
+  Layers,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
-import { exportTimetableToExcel, exportTimetableToCSV } from '../engine/export';
+import {
+  exportTimetableToExcel,
+  exportTimetableToCSV,
+  exportTimetableToPDF
+} from '../engine/export';
 import { ManualMoveModal } from './ManualMoveModal';
 
 export const TimetableGrid: React.FC = () => {
@@ -39,7 +46,10 @@ export const TimetableGrid: React.FC = () => {
     departments,
     programmes,
     currentUser,
-    toggleSessionLock
+    toggleSessionLock,
+    generateTimetableAction,
+    isGenerating,
+    resetToDefaultData,
   } = useApp();
 
   // Filters
@@ -63,6 +73,24 @@ export const TimetableGrid: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<DayOfWeek | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSessionForModal, setActiveSessionForModal] = useState<TimetableEntry | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  // Sync default filter mode & selected entity when switching logged-in user/role
+  useEffect(() => {
+    if (currentUser.role === 'STUDENT') {
+      setFilterType('GROUP');
+      setSelectedEntityId(currentUser.studentGroupId || studentGroups[0]?.id || 'grp-cs2');
+    } else if (currentUser.role === 'LECTURER') {
+      setFilterType('LECTURER');
+      const match = lecturers.find((l) => l.staffId === currentUser.staffId);
+      setSelectedEntityId(match ? match.id : lecturers[0]?.id || '');
+    } else {
+      setFilterType('ALL');
+      setSelectedEntityId('');
+    }
+    setSelectedDay('ALL');
+    setSearchQuery('');
+  }, [currentUser.id, currentUser.role]);
 
   // Maps for rapid lookup
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
@@ -132,6 +160,46 @@ export const TimetableGrid: React.FC = () => {
   ]);
 
   const displayedDays = selectedDay === 'ALL' ? DAYS_OF_WEEK : [selectedDay];
+
+  const activeFilterLabel = useMemo(() => {
+    if (filterType === 'GROUP' && selectedEntityId) {
+      return groupMap.get(selectedEntityId)?.name || selectedEntityId;
+    }
+    if (filterType === 'LECTURER' && selectedEntityId) {
+      return lecturerMap.get(selectedEntityId)?.name || selectedEntityId;
+    }
+    if (filterType === 'ROOM' && selectedEntityId) {
+      return `Room ${roomMap.get(selectedEntityId)?.code || selectedEntityId}`;
+    }
+    if (filterType === 'DEPARTMENT' && selectedEntityId) {
+      return departments.find((d) => d.id === selectedEntityId)?.name || selectedEntityId;
+    }
+    if (filterType === 'PROGRAMME' && selectedEntityId) {
+      return programmes.find((p) => p.id === selectedEntityId)?.name || selectedEntityId;
+    }
+    return 'University Master Grid';
+  }, [filterType, selectedEntityId, groupMap, lecturerMap, roomMap, departments, programmes]);
+
+  const handleDownloadPdf = () => {
+    if (!currentTimetable) return;
+    setIsExportingPdf(true);
+    try {
+      const daySuffix = selectedDay === 'ALL' ? 'FullWeek' : selectedDay;
+      exportTimetableToPDF({
+        timetable: currentTimetable,
+        entries: filteredEntries,
+        courses,
+        lecturers,
+        rooms,
+        groups: studentGroups,
+        filterLabel: `${activeFilterLabel}${selectedDay === 'ALL' ? '' : ` (${selectedDay})`}`,
+        displayedDays,
+        filename: `CHAU_Timetable_${activeFilterLabel}_${daySuffix}.pdf`,
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -290,7 +358,7 @@ export const TimetableGrid: React.FC = () => {
           </div>
 
           {/* Right: Search & Export Actions */}
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
               <input
@@ -302,13 +370,37 @@ export const TimetableGrid: React.FC = () => {
               />
             </div>
 
+            {currentUser.role === 'ADMIN' && (
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => generateTimetableAction()}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isGenerating ? 'Generating...' : 'Generate Timetable'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={!currentTimetable || isExportingPdf}
+              title="Download this timetable directly as a PDF file"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileDown className="w-3.5 h-3.5 text-rose-600" />
+              <span>{isExportingPdf ? 'Preparing PDF...' : 'Download PDF'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handlePrint}
+              title="Open browser print preview"
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-slate-600" />
-              <span className="hidden sm:inline">Print / PDF</span>
+              <span className="hidden sm:inline">Print</span>
             </button>
 
             <button
@@ -369,6 +461,79 @@ export const TimetableGrid: React.FC = () => {
         </p>
       </div>
 
+      {/* Empty / Recovery State Banner */}
+      {filteredEntries.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+          <div className="flex items-start space-x-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              {!currentTimetable || currentTimetable.entries.length === 0 ? (
+                <>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    No Scheduled Sessions in Active Timetable
+                  </h3>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    {currentTimetable?.diagnostics?.[0]?.description ||
+                      'Generate a new intelligent timetable or restore the clean university baseline schedule.'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-sm font-bold text-amber-950">
+                    No Sessions Match the Current Filter
+                  </h3>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    {currentTimetable.entries.length} sessions exist in the active schedule, but none match your active filter or search query.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {currentTimetable && currentTimetable.entries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterType('ALL');
+                  setSelectedEntityId('');
+                  setSelectedDay('ALL');
+                  setSearchQuery('');
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Show All Sessions</span>
+              </button>
+            )}
+
+            {(!currentTimetable || currentTimetable.entries.length === 0) && (
+              <>
+                {currentUser.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => generateTimetableAction()}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Generate Timetable</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetToDefaultData}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Restore Clean Schedule</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Timetable Grid Container */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden timetable-print-container">
         <div className="overflow-x-auto custom-scrollbar">
@@ -408,6 +573,13 @@ export const TimetableGrid: React.FC = () => {
                       // Find sessions that start in this slot on this day
                       const startingSessions = filteredEntries.filter(
                         (e) => e.day === day && e.startSlotIndex === slot.slotIndex
+                      );
+                      // Find multi-hour sessions continuing into this slot
+                      const continuingSessions = filteredEntries.filter(
+                        (e) =>
+                          e.day === day &&
+                          e.startSlotIndex < slot.slotIndex &&
+                          e.startSlotIndex + e.durationSlots > slot.slotIndex
                       );
 
                       return (
@@ -486,6 +658,34 @@ export const TimetableGrid: React.FC = () => {
                                       Click to relocate
                                     </div>
                                   )}
+                                </div>
+                              );
+                            })}
+
+                            {continuingSessions.map((session) => {
+                              const course = courseMap.get(session.courseId);
+                              const room = roomMap.get(session.roomId);
+                              const group = groupMap.get(session.studentGroupId);
+                              const colorStyle = getCourseColor(course?.code || session.courseId);
+
+                              return (
+                                <div
+                                  key={`${session.id}-cont-${slot.slotIndex}`}
+                                  onClick={() => currentUser.role === 'ADMIN' && setActiveSessionForModal(session)}
+                                  className={`rounded-lg px-2 py-1.5 border border-dashed opacity-85 transition-all cursor-pointer ${colorStyle}`}
+                                  title={`${course?.code} (${course?.title}) continues into ${slot.timeLabel}`}
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-bold text-[11px] tracking-tight">
+                                      {course?.code}
+                                    </span>
+                                    <span className="text-[9px] font-bold uppercase px-1 py-0.5 rounded bg-white/70 text-slate-700">
+                                      Cont&apos;d ({session.durationSlots}h)
+                                    </span>
+                                  </div>
+                                  <div className="text-[9px] text-slate-600 truncate mt-0.5">
+                                    {room?.code} · {group?.code || group?.name}
+                                  </div>
                                 </div>
                               );
                             })}

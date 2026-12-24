@@ -14,10 +14,11 @@ import {
   ArrowRight,
   ShieldAlert,
   Download,
+  FileDown,
   GraduationCap
 } from 'lucide-react';
 import { NavTab } from '../components/Sidebar';
-import { exportTimetableToExcel } from '../engine/export';
+import { exportTimetableToExcel, exportTimetableToPDF } from '../engine/export';
 
 interface DashboardViewProps {
   onNavigate: (tab: NavTab) => void;
@@ -375,14 +376,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <p className="text-[11px] text-slate-500 mt-0.5">
               Export official multi-sheet timetable workbook for distribution.
             </p>
-            <button
-              type="button"
-              onClick={() => currentTimetable && exportTimetableToExcel(currentTimetable, courses, lecturers, rooms, studentGroups)}
-              className="mt-2 w-full py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-800 font-semibold border border-slate-300 rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-600" />
-              <span>Download Excel Workbook</span>
-            </button>
+            <div className="mt-2 space-y-2">
+              <button
+                type="button"
+                disabled={!currentTimetable}
+                onClick={() =>
+                  currentTimetable &&
+                  exportTimetableToPDF({
+                    timetable: currentTimetable,
+                    entries: currentTimetable.entries,
+                    courses,
+                    lecturers,
+                    rooms,
+                    groups: studentGroups,
+                    filterLabel: 'University Master Grid',
+                  })
+                }
+                className="w-full py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold border border-rose-300 rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <FileDown className="w-3.5 h-3.5 text-rose-600" />
+                <span>Download PDF Timetable</span>
+              </button>
+              <button
+                type="button"
+                disabled={!currentTimetable}
+                onClick={() => currentTimetable && exportTimetableToExcel(currentTimetable, courses, lecturers, rooms, studentGroups)}
+                className="w-full py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-800 font-semibold border border-slate-300 rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" />
+                <span>Download Excel Workbook</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

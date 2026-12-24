@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { GraduationCap, Calendar, Clock, MapPin, User, Search, Printer, Download } from 'lucide-react';
+import { GraduationCap, Calendar, Clock, MapPin, User, Search, Printer, Download, FileDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { exportExamDietToPDF } from '../engine/export';
 
 export const ExamDietView: React.FC = () => {
   const { exams } = useApp();
@@ -14,6 +15,11 @@ export const ExamDietView: React.FC = () => {
       ex.chiefInvigilator.toLowerCase().includes(search.toLowerCase()) ||
       ex.roomCode.toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleDownloadPdf = () => {
+    const scope = search.trim() ? `Filtered: ${search.trim()}` : 'All Scheduled Papers';
+    exportExamDietToPDF(filtered, scope);
+  };
 
   const handlePrint = () => {
     window.print();
@@ -52,7 +58,16 @@ export const ExamDietView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg transition-colors cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 text-rose-600" />
+            <span>Download PDF</span>
+          </button>
+
           <button
             type="button"
             onClick={handlePrint}

@@ -152,12 +152,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [timetableVersions, setTimetableVersions] = useState<TimetableVersion[]>(() => {
-    const s = localStorage.getItem('chau_timetable_versions_v3');
-    if (s) return JSON.parse(s);
+    try {
+      const s = localStorage.getItem('chau_timetable_versions_v4');
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0]?.entries) && parsed[0].entries.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Fall through to clean baseline solve
+    }
 
-    // Initial baseline solve on startup across 07:00 - 18:00
+    // Initial baseline solve on startup across 07:00 - 18:00 using all courses
     const initialRun = generateOptimizedTimetable(
-      SEED_COURSES.slice(0, 14),
+      SEED_COURSES,
       SEED_LECTURERS,
       SEED_ROOMS,
       SEED_STUDENT_GROUPS,
@@ -184,7 +193,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [currentTimetable, setCurrentTimetable] = useState<TimetableVersion | null>(() => {
-    return timetableVersions.length > 0 ? timetableVersions[0] : null;
+    const valid = timetableVersions.find((v) => v.entries && v.entries.length > 0);
+    return valid || (timetableVersions.length > 0 ? timetableVersions[0] : null);
   });
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -207,7 +217,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [lecturers]);
 
   useEffect(() => {
-    localStorage.setItem('chau_timetable_versions_v3', JSON.stringify(timetableVersions));
+    localStorage.setItem('chau_timetable_versions_v4', JSON.stringify(timetableVersions));
   }, [timetableVersions]);
 
   useEffect(() => {
@@ -414,7 +424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setExams(SEED_EXAMS);
 
     const run = generateOptimizedTimetable(
-      SEED_COURSES.slice(0, 14),
+      SEED_COURSES,
       SEED_LECTURERS,
       SEED_ROOMS,
       SEED_STUDENT_GROUPS,

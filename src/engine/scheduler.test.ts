@@ -219,3 +219,33 @@ test('Courses can start at 12:00 (slot 5) without lunch conflict warnings', () =
   const lunchWarnings = validation.diagnostics.filter((d) => d.ruleCode === 'LUNCH_BREAK_INTERRUPTION');
   assert.equal(lunchWarnings.length, 0, 'No lunch break interruption warnings must exist');
 });
+
+test('All 18 SEED_COURSES schedule cleanly and distribute across multiple days of the week', () => {
+  const result = generateOptimizedTimetable(
+    SEED_COURSES,
+    SEED_LECTURERS,
+    SEED_ROOMS,
+    SEED_STUDENT_GROUPS,
+    []
+  );
+
+  assert.ok(
+    result.status === 'OPTIMAL' || result.status === 'FEASIBLE',
+    `Expected OPTIMAL or FEASIBLE, got ${result.status}`
+  );
+  assert.equal(result.stats.unscheduledSessions, 0, 'All sessions across all 18 courses must schedule');
+  assert.equal(result.stats.hardConflictsCount, 0, 'No hard conflicts allowed');
+
+  // Verify cohorts like BED-Y2 and BBA-Y2 are not blank
+  const bed2Entries = result.entries.filter((e) => e.studentGroupId === 'grp-bed2');
+  const bba2Entries = result.entries.filter((e) => e.studentGroupId === 'grp-bba2');
+  assert.ok(bed2Entries.length > 0, 'BEd Year 2 cohort must have scheduled sessions');
+  assert.ok(bba2Entries.length > 0, 'BBA Year 2 cohort must have scheduled sessions');
+
+  // Verify CS-Y2 (Student demo user) and Mr. Peter Banda (Lecturer demo user) span multiple days
+  const cs2Days = new Set(result.entries.filter((e) => e.studentGroupId === 'grp-cs2').map((e) => e.day));
+  const bandaDays = new Set(result.entries.filter((e) => e.lecturerId === 'lec-banda').map((e) => e.day));
+  assert.ok(cs2Days.size >= 4, `Expected CS-Y2 sessions across >= 4 days, got ${cs2Days.size}`);
+  assert.ok(bandaDays.size >= 3, `Expected Mr. Peter Banda sessions across >= 3 days, got ${bandaDays.size}`);
+});
+

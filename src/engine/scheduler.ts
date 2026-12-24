@@ -314,11 +314,11 @@ export function generateOptimizedTimetable(
   };
 
   let bestSolution: Assignment[] | null = null;
+  let bestPartialSolution: Assignment[] = [];
   let bestScore = -Infinity;
 
   // Run multi-pass optimization search
   const maxSearchTime = config.maxTimeMs;
-  let completedFullSearch = false;
 
   const currentAssignments: Assignment[] = [];
 
@@ -326,6 +326,11 @@ export function generateOptimizedTimetable(
   const occupiedLecturerSlots = new Set<string>();
   const occupiedRoomSlots = new Set<string>();
   const occupiedGroupSlots = new Set<string>();
+
+  // Day-load counters for spreading sessions evenly across Monday-Friday
+  const groupDayLoad = new Map<string, number>();
+  const lecturerDayLoad = new Map<string, number>();
+  const totalDayLoad = new Map<DayOfWeek, number>();
 
   // Helper to test if slot range is free
   function isSlotRangeFree(
@@ -360,6 +365,12 @@ export function generateOptimizedTimetable(
 
   function assign(assignment: Assignment) {
     currentAssignments.push(assignment);
+    const grpKey = `${assignment.studentGroupId}@${assignment.day}`;
+    const lecKey = `${assignment.lecturerId}@${assignment.day}`;
+    groupDayLoad.set(grpKey, (groupDayLoad.get(grpKey) || 0) + assignment.duration);
+    lecturerDayLoad.set(lecKey, (lecturerDayLoad.get(lecKey) || 0) + assignment.duration);
+    totalDayLoad.set(assignment.day, (totalDayLoad.get(assignment.day) || 0) + assignment.duration);
+
     for (let s = 0; s < assignment.duration; s++) {
       const slotKey = `${assignment.day}-${assignment.startSlot + s}`;
       occupiedLecturerSlots.add(`${assignment.lecturerId}@${slotKey}`);
@@ -371,6 +382,12 @@ export function generateOptimizedTimetable(
   function unassign() {
     const assignment = currentAssignments.pop();
     if (!assignment) return;
+    const grpKey = `${assignment.studentGroupId}@${assignment.day}`;
+    const lecKey = `${assignment.lecturerId}@${assignment.day}`;
+    groupDayLoad.set(grpKey, Math.max(0, (groupDayLoad.get(grpKey) || 0) - assignment.duration));
+    lecturerDayLoad.set(lecKey, Math.max(0, (lecturerDayLoad.get(lecKey) || 0) - assignment.duration));
+    totalDayLoad.set(assignment.day, Math.max(0, (totalDayLoad.get(assignment.day) || 0) - assignment.duration));
+
     for (let s = 0; s < assignment.duration; s++) {
       const slotKey = `${assignment.day}-${assignment.startSlot + s}`;
       occupiedLecturerSlots.delete(`${assignment.lecturerId}@${slotKey}`);
@@ -423,19 +440,22 @@ export function generateOptimizedTimetable(
       slots.sort((x, y) => x - y);
       for (let i = 0; i < slots.length - 1; i++) {
         const gap = slots[i + 1] - slots[i] - 1;
-        // Ignore lunch break gap if intentional
-        if (gap > 0 && slots[i] !== 3) {
+        if (gap > 0) {
           totalGaps += gap;
           score -= gap * config.minimizeGapsWeight;
         }
       }
     }
 
-    // 2. Day balancing (avoid overloading one day)
+    // 2. Day balancing (avoid overloading one day and reward multi-day spread)
     const groupDailyCounts = new Map<string, number>();
+    const groupActiveDays = new Map<string, Set<DayOfWeek>>();
     for (const a of assignments) {
       const key = `${a.studentGroupId}@${a.day}`;
       groupDailyCounts.set(key, (groupDailyCounts.get(key) || 0) + a.duration);
+      const daySet = groupActiveDays.get(a.studentGroupId) || new Set<DayOfWeek>();
+      daySet.add(a.day);
+      groupActiveDays.set(a.studentGroupId, daySet);
     }
 
     for (const count of groupDailyCounts.values()) {
@@ -444,10 +464,14 @@ export function generateOptimizedTimetable(
       }
     }
 
+    for (const daySet of groupActiveDays.values()) {
+      score += daySet.size * config.balanceDaysWeight;
+    }
+
     // 3. Morning priority for core lectures
     if (config.morningLecturePriority) {
       for (const a of assignments) {
-        if (a.sessionType === 'LECTURE' && a.startSlot <= 3) {
+        if (a.sessionType === 'LECTURE' && a.startSlot <= 4) {
           score += 15;
         }
       }
@@ -461,6 +485,10 @@ export function generateOptimizedTimetable(
 
   function backtrack(sessionIndex: number): boolean {
     iterations++;
+
+    if (currentAssignments.length > bestPartialSolution.length) {
+      bestPartialSolution = [...currentAssignments];
+    }
 
     // Time budget check
     if (Date.now() - startTime > maxSearchTime) {
@@ -480,9 +508,23 @@ export function generateOptimizedTimetable(
     const session = unassignedSessions[sessionIndex];
     const compRooms = compatibleRoomsMap.get(session.id) || [];
 
-    // Prioritize days and slots
-    // Distribute sessions evenly across Monday to Friday
-    const dayOrder = [...DAYS_OF_WEEK];
+    // Dynamically order days by lowest current load for this cohort & lecturer
+    // so classes distribute evenly across Monday through Friday
+    const dayOrder = [...DAYS_OF_WEEK].sort((a, b) => {
+      const loadA =
+        (groupDayLoad.get(`${session.studentGroupId}@${a}`) || 0) * 10 +
+        (lecturerDayLoad.get(`${session.lecturerId}@${a}`) || 0) * 6 +
+        (totalDayLoad.get(a) || 0);
+      const loadB =
+        (groupDayLoad.get(`${session.studentGroupId}@${b}`) || 0) * 10 +
+        (lecturerDayLoad.get(`${session.lecturerId}@${b}`) || 0) * 6 +
+        (totalDayLoad.get(b) || 0);
+      if (loadA !== loadB) return loadA - loadB;
+
+      const rotA = (DAYS_OF_WEEK.indexOf(a) + sessionIndex) % DAYS_OF_WEEK.length;
+      const rotB = (DAYS_OF_WEEK.indexOf(b) + sessionIndex) % DAYS_OF_WEEK.length;
+      return rotA - rotB;
+    });
 
     for (const day of dayOrder) {
       for (let slot = 0; slot <= TOTAL_SLOTS_PER_DAY - session.durationSlots; slot++) {
@@ -512,9 +554,11 @@ export function generateOptimizedTimetable(
 
             const solved = backtrack(sessionIndex + 1);
             if (solved) {
-              // Found a valid solution; if we have time, continue to find better soft score,
-              // or return if optimal/heuristic satisfied
-              if (Date.now() - startTime > maxSearchTime * 0.7) {
+              // Found a valid solution; stop after a brief refinement window
+              if (
+                bestSolution !== null &&
+                (Date.now() - startTime > Math.min(maxSearchTime * 0.5, 400) || iterations > 4000)
+              ) {
                 return true;
               }
             }
@@ -531,7 +575,8 @@ export function generateOptimizedTimetable(
   backtrack(0);
 
   const runtimeMs = Date.now() - startTime;
-  const finalAssignments = bestSolution || currentAssignments;
+  const finalAssignments =
+    bestSolution || (bestPartialSolution.length > 0 ? bestPartialSolution : currentAssignments);
 
   // Convert assignments to TimetableEntry models
   const entries: TimetableEntry[] = finalAssignments.map((a, idx) => ({
