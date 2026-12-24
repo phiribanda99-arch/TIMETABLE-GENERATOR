@@ -7,7 +7,8 @@ import {
   Lecturer,
   Course,
   User,
-  ExamDietEntry
+  ExamDietEntry,
+  ExamRule
 } from '../types';
 
 export const SEED_FACULTIES: Faculty[] = [
@@ -902,3 +903,79 @@ export const SEED_EXAMS: ExamDietEntry[] = [
     candidateCount: 80,
   },
 ];
+
+export const SEED_EXAM_RULES: ExamRule[] = [
+  {
+    id: 'rule-1',
+    order: 1,
+    text: 'ALL CANDIDATES MUST ATTEND THE EXAMINATION ORIENTATION ON SUNDAY 20TH DECEMBER, 2026 AT 14:00 IN THE NEW GRADUATION SQUARE',
+    underlinedTerms: ['EXAMINATION ORIENTATION'],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-2',
+    order: 2,
+    text: 'EVERY CANDIDATE MUST CARRY AN EXAMINATION SLIP AND THE STUDENT IDENTITY CARD TO THE EXAM ROOM. AN EXAMINATION SLIP SHOULD BE PRINTED FROM YOUR PORTAL AND IT SHOULD SHOW ALL COURSES YOU ARE SITTING FOR.',
+    underlinedTerms: ['EXAMINATION SLIP', 'STUDENT IDENTITY CARD'],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-3',
+    order: 3,
+    text: 'NO CANDIDATE WILL BE ALLOWED IN THE EXAMINATION ROOM BEFORE BEING SEARCHED.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-4',
+    order: 4,
+    text: 'ALL CANDIDATES MUST BE SITTED AT LEAST 10 MINUTES BEFORE THE EXAMINATIONS BEGIN.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-5',
+    order: 5,
+    text: 'NO FORM OF EXAMINATION MALPRACTICE WILL BE TOLERATED.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-6',
+    order: 6,
+    text: 'DO NOT FORGET TO SIGN THE REGISTER DURING THE EXAMINATION.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-7',
+    order: 7,
+    text: 'NO CANDIDATE WILL BE ALLOWED OUT OF THE EXAMINATION ROOM 30 MINUTES AFTER THE START OF THE EXAMINATION AND 30 MINUTES BEFORE THE END OF THE EXAMINATION.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-8',
+    order: 8,
+    text: 'A CANDIDATE WILL ONLY BE ALLOWED OUT OF THE EXAMINATION ROOM ON PERMISSION FROM THE INVIGILATOR.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+  {
+    id: 'rule-9',
+    order: 9,
+    text: 'ALL MORNING EXAMINATION SESSIONS WILL RUN FROM 09:00 TO 12:00 AND THE AFTERNOON SESSIONS WILL RUN FROM 14:00 TO 17:00.',
+    underlinedTerms: [],
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    updatedBy: 'Mrs. Ruth Kalumba',
+  },
+];
+

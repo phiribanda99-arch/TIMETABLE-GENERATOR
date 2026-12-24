@@ -1,12 +1,32 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { GraduationCap, Calendar, Clock, MapPin, User, Search, Printer, Download, FileDown } from 'lucide-react';
+import { GraduationCap, Calendar, Clock, MapPin, User, Search, Printer, Download, FileDown, ScrollText } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { exportExamDietToPDF } from '../engine/export';
+import { buildExamDietPrintHtml } from '../engine/print';
+import { canManageExamRules, shouldShowExamRules } from '../engine/examRules';
+import { PrintPreviewModal } from '../components/PrintPreviewModal';
+import { ExamRulesNotice } from '../components/ExamRulesNotice';
+import { ExamRulesManagerModal } from '../components/ExamRulesManagerModal';
 
 export const ExamDietView: React.FC = () => {
-  const { exams } = useApp();
+  const {
+    currentUser,
+    exams,
+    examRules,
+    addExamRule,
+    updateExamRule,
+    deleteExamRule,
+    moveExamRule,
+    resetExamRules,
+  } = useApp();
   const [search, setSearch] = useState('');
+  const [printPreviewHtml, setPrintPreviewHtml] = useState<string | null>(null);
+  const [showRulesManager, setShowRulesManager] = useState(false);
+
+  const showRulesToViewer = shouldShowExamRules(currentUser.role);
+  const isAdmin = canManageExamRules(currentUser.role);
+  const rulesForOutput = showRulesToViewer ? examRules : [];
 
   const filtered = exams.filter(
     (ex) =>
@@ -18,11 +38,17 @@ export const ExamDietView: React.FC = () => {
 
   const handleDownloadPdf = () => {
     const scope = search.trim() ? `Filtered: ${search.trim()}` : 'All Scheduled Papers';
-    exportExamDietToPDF(filtered, scope);
+    exportExamDietToPDF(
+      filtered,
+      scope,
+      'CHAU_Examination_Diet_2026_2027_Sem1.pdf',
+      rulesForOutput
+    );
   };
 
   const handlePrint = () => {
-    window.print();
+    const scope = search.trim() ? `Filtered: ${search.trim()}` : 'All Scheduled Papers';
+    setPrintPreviewHtml(buildExamDietPrintHtml(filtered, scope, rulesForOutput));
   };
 
   const handleExportExcel = () => {
@@ -59,6 +85,17 @@ export const ExamDietView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowRulesManager(true)}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 rounded-lg transition-colors cursor-pointer"
+            >
+              <ScrollText className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Manage Rules ({examRules.length})</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleDownloadPdf}
@@ -179,6 +216,33 @@ export const ExamDietView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Student-only Examination Rules Notice */}
+      {showRulesToViewer && <ExamRulesNotice rules={examRules} />}
+
+      {/* Admin-only Examination Rules Manager Modal */}
+      {isAdmin && showRulesManager && (
+        <ExamRulesManagerModal
+          rules={examRules}
+          onAdd={addExamRule}
+          onUpdate={updateExamRule}
+          onDelete={deleteExamRule}
+          onMove={moveExamRule}
+          onReset={resetExamRules}
+          onClose={() => setShowRulesManager(false)}
+        />
+      )}
+
+      {/* Online Print Preview Modal */}
+      {printPreviewHtml && (
+        <PrintPreviewModal
+          title="Examination Timetable Diet"
+          subtitle={`2026/2027 Semester 1 · ${filtered.length} scheduled paper(s)`}
+          htmlContent={printPreviewHtml}
+          onClose={() => setPrintPreviewHtml(null)}
+          onDownloadPdf={handleDownloadPdf}
+        />
+      )}
     </div>
   );
 };

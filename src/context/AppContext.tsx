@@ -12,7 +12,8 @@ import {
   TimetableEntry,
   AuditLog,
   SchedulingDiagnostic,
-  ExamDietEntry
+  ExamDietEntry,
+  ExamRule
 } from '../types';
 import {
   SEED_FACULTIES,
@@ -23,10 +24,12 @@ import {
   SEED_LECTURERS,
   SEED_COURSES,
   SEED_USERS,
-  SEED_EXAMS
+  SEED_EXAMS,
+  SEED_EXAM_RULES
 } from '../data/seedData';
 import { generateOptimizedTimetable, DEFAULT_SOLVER_CONFIG, SolverConfig } from '../engine/scheduler';
 import { validateTimetable } from '../engine/validator';
+import { normalizeRuleOrders, reorderExamRules, sortExamRules } from '../engine/examRules';
 
 interface AppContextType {
   currentUser: User;
@@ -44,6 +47,7 @@ interface AppContextType {
   lecturers: Lecturer[];
   courses: Course[];
   exams: ExamDietEntry[];
+  examRules: ExamRule[];
 
   currentTimetable: TimetableVersion | null;
   timetableVersions: TimetableVersion[];
@@ -75,6 +79,11 @@ interface AppContextType {
   deleteCourse: (id: string) => void;
   deleteClassroom: (id: string) => void;
   deleteLecturer: (id: string) => void;
+  addExamRule: (text: string, underlinedTerms?: string[]) => boolean;
+  updateExamRule: (id: string, text: string, underlinedTerms?: string[]) => boolean;
+  deleteExamRule: (id: string) => boolean;
+  moveExamRule: (id: string, direction: 'up' | 'down') => boolean;
+  resetExamRules: () => boolean;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -128,6 +137,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [exams, setExams] = useState<ExamDietEntry[]>(() => {
     const s = localStorage.getItem('chau_exams');
     return s ? JSON.parse(s) : SEED_EXAMS;
+  });
+
+  const [examRules, setExamRules] = useState<ExamRule[]>(() => {
+    try {
+      const s = localStorage.getItem('chau_exam_rules');
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          return sortExamRules(parsed);
+        }
+      }
+    } catch {
+      // Fallback to official seeded exam rules
+    }
+    return sortExamRules(SEED_EXAM_RULES);
   });
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
@@ -223,6 +247,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     localStorage.setItem('chau_audit_logs', JSON.stringify(auditLogs));
   }, [auditLogs]);
+
+  useEffect(() => {
+    localStorage.setItem('chau_exam_rules', JSON.stringify(examRules));
+  }, [examRules]);
 
   const addAuditLog = (action: string, details: string) => {
     const newLog: AuditLog = {
@@ -422,6 +450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProgrammes(SEED_PROGRAMMES);
     setStudentGroups(SEED_STUDENT_GROUPS);
     setExams(SEED_EXAMS);
+    setExamRules(sortExamRules(SEED_EXAM_RULES));
 
     const run = generateOptimizedTimetable(
       SEED_COURSES,
@@ -526,6 +555,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addAuditLog('LECTURER_DELETED', `Lecturer ID ${id} removed.`);
   };
 
+  const addExamRule = (text: string, underlinedTerms: string[] = []): boolean => {
+    if (currentUser.role !== 'ADMIN') return false;
+    const trimmed = text.trim();
+    if (!trimmed) return false;
+    const newRule: ExamRule = {
+      id: `rule-${Date.now()}`,
+      order: examRules.length + 1,
+      text: trimmed,
+      underlinedTerms,
+      updatedAt: new Date().toISOString(),
+      updatedBy: currentUser.name,
+    };
+    setExamRules((prev) => normalizeRuleOrders([...sortExamRules(prev), newRule]));
+    addAuditLog('EXAM_RULE_CREATED', `Added student examination rule #${examRules.length + 1}.`);
+    return true;
+  };
+
+  const updateExamRule = (id: string, text: string, underlinedTerms: string[] = []): boolean => {
+    if (currentUser.role !== 'ADMIN') return false;
+    const trimmed = text.trim();
+    if (!trimmed) return false;
+    setExamRules((prev) =>
+      prev.map((rule) =>
+        rule.id === id
+          ? {
+              ...rule,
+              text: trimmed,
+              underlinedTerms,
+              updatedAt: new Date().toISOString(),
+              updatedBy: currentUser.name,
+            }
+          : rule
+      )
+    );
+    addAuditLog('EXAM_RULE_UPDATED', `Updated student examination rule (${id}).`);
+    return true;
+  };
+
+  const deleteExamRule = (id: string): boolean => {
+    if (currentUser.role !== 'ADMIN') return false;
+    setExamRules((prev) => normalizeRuleOrders(sortExamRules(prev).filter((r) => r.id !== id)));
+    addAuditLog('EXAM_RULE_DELETED', `Removed student examination rule (${id}).`);
+    return true;
+  };
+
+  const moveExamRule = (id: string, direction: 'up' | 'down'): boolean => {
+    if (currentUser.role !== 'ADMIN') return false;
+    setExamRules((prev) => {
+      const sorted = sortExamRules(prev);
+      const index = sorted.findIndex((r) => r.id === id);
+      if (index === -1) return prev;
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      return reorderExamRules(sorted, index, targetIndex);
+    });
+    return true;
+  };
+
+  const resetExamRules = (): boolean => {
+    if (currentUser.role !== 'ADMIN') return false;
+    setExamRules(sortExamRules(SEED_EXAM_RULES));
+    addAuditLog('EXAM_RULES_RESET', 'Restored default student examination rules.');
+    return true;
+  };
+
   const login = (user: User) => {
     setCurrentUser(user);
     setIsAuthenticated(true);
@@ -557,6 +650,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lecturers,
         courses,
         exams,
+        examRules,
         currentTimetable,
         timetableVersions,
         auditLogs,
@@ -579,6 +673,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteCourse,
         deleteClassroom,
         deleteLecturer,
+        addExamRule,
+        updateExamRule,
+        deleteExamRule,
+        moveExamRule,
+        resetExamRules,
       }}
     >
       {children}

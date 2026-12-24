@@ -202,3 +202,13 @@ export interface ExamDietEntry {
   cohort: string;
   candidateCount: number;
 }
+
+export interface ExamRule {
+  id: string;
+  order: number;
+  text: string;
+  underlinedTerms?: string[];
+  updatedAt: string;
+  updatedBy?: string;
+}
+

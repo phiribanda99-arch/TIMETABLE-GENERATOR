@@ -34,7 +34,9 @@ import {
   exportTimetableToCSV,
   exportTimetableToPDF
 } from '../engine/export';
+import { buildTimetablePrintHtml } from '../engine/print';
 import { ManualMoveModal } from './ManualMoveModal';
+import { PrintPreviewModal } from './PrintPreviewModal';
 
 export const TimetableGrid: React.FC = () => {
   const {
@@ -74,6 +76,7 @@ export const TimetableGrid: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSessionForModal, setActiveSessionForModal] = useState<TimetableEntry | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [printPreviewHtml, setPrintPreviewHtml] = useState<string | null>(null);
 
   // Sync default filter mode & selected entity when switching logged-in user/role
   useEffect(() => {
@@ -202,7 +205,18 @@ export const TimetableGrid: React.FC = () => {
   };
 
   const handlePrint = () => {
-    window.print();
+    if (!currentTimetable) return;
+    const html = buildTimetablePrintHtml({
+      timetable: currentTimetable,
+      entries: filteredEntries,
+      courses,
+      lecturers,
+      rooms,
+      groups: studentGroups,
+      filterLabel: `${activeFilterLabel}${selectedDay === 'ALL' ? '' : ` (${selectedDay})`}`,
+      displayedDays,
+    });
+    setPrintPreviewHtml(html);
   };
 
   const handleExportExcel = () => {
@@ -702,7 +716,7 @@ export const TimetableGrid: React.FC = () => {
       </div>
 
       {/* Official Sign-off Box for Print/PDF */}
-      <div className="hidden print-only mt-8 grid grid-cols-3 gap-6 pt-6 border-t border-slate-300 text-xs">
+      <div className="hidden print-only-grid mt-8 grid-cols-3 gap-6 pt-6 border-t border-slate-300 text-xs">
         <div>
           <p className="font-bold text-slate-900">Prepared by:</p>
           <div className="h-10 border-b border-dashed border-slate-400 mb-1"></div>
@@ -730,6 +744,17 @@ export const TimetableGrid: React.FC = () => {
         <ManualMoveModal
           entry={activeSessionForModal}
           onClose={() => setActiveSessionForModal(null)}
+        />
+      )}
+
+      {/* Online Print Preview Modal */}
+      {printPreviewHtml && (
+        <PrintPreviewModal
+          title={activeFilterLabel}
+          subtitle={`Academic Year ${currentTimetable?.academicYear || '2026/2027'} · Semester ${currentTimetable?.semester || 1} · ${filteredEntries.length} session(s) · 07:00 - 18:00`}
+          htmlContent={printPreviewHtml}
+          onClose={() => setPrintPreviewHtml(null)}
+          onDownloadPdf={handleDownloadPdf}
         />
       )}
     </div>

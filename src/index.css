@@ -7,10 +7,26 @@
 }
 
 @media print {
-  body {
+  @page {
+    size: A3 landscape;
+    margin: 8mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html,
+  body,
+  #root {
     background: white !important;
     color: black !important;
-    font-size: 11pt;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  main {
+    overflow: visible !important;
+    padding: 0 !important;
   }
   .no-print {
     display: none !important;
@@ -18,10 +34,29 @@
   .print-only {
     display: block !important;
   }
-  .timetable-print-container {
+  .print-only-grid {
+    display: grid !important;
+  }
+  .timetable-print-container,
+  .timetable-print-container > div {
     width: 100% !important;
     overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .timetable-print-container table {
+    min-width: 0 !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+  }
+  .timetable-print-container th,
+  .timetable-print-container td {
+    position: static !important;
+    min-width: 0 !important;
+  }
+  .timetable-print-container tr {
     page-break-inside: avoid;
+    break-inside: avoid;
   }
 }
 

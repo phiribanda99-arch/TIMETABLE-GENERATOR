@@ -11,7 +11,8 @@ import {
   SEED_LECTURERS,
   SEED_ROOMS,
   SEED_STUDENT_GROUPS,
-  SEED_EXAMS
+  SEED_EXAMS,
+  SEED_EXAM_RULES
 } from '../data/seedData';
 import { generateOptimizedTimetable } from './scheduler';
 import { TimetableVersion } from '../types';
@@ -104,4 +105,15 @@ test('createExamDietPdfDocument produces valid PDF bytes with %PDF- header', () 
 
   assert.equal(header, '%PDF-', 'Exam diet PDF must start with %PDF- magic bytes');
   assert.ok(buffer.byteLength > 2000, `Expected substantial exam PDF size, got ${buffer.byteLength} bytes`);
+  assert.equal(doc.getNumberOfPages(), 1, 'Non-student exam PDF must omit rules page');
 });
+
+test('createExamDietPdfDocument appends NOTE TO CANDIDATES page when student rules are provided', () => {
+  const doc = createExamDietPdfDocument(SEED_EXAMS, 'All Scheduled Papers', SEED_EXAM_RULES);
+  const buffer = new Uint8Array(doc.output('arraybuffer'));
+  const header = new TextDecoder().decode(buffer.slice(0, 5));
+
+  assert.equal(header, '%PDF-', 'Student exam diet PDF must start with %PDF- magic bytes');
+  assert.ok(doc.getNumberOfPages() >= 2, 'Student exam diet PDF must include NOTE TO CANDIDATES page');
+});
+

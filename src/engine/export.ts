@@ -9,9 +9,11 @@ import {
   StudentGroup,
   TimetableVersion,
   DayOfWeek,
-  ExamDietEntry
+  ExamDietEntry,
+  ExamRule
 } from '../types';
 import { DAYS_OF_WEEK, TIME_SLOTS } from '../data/constants';
+import { parseRuleSegments, sortExamRules } from './examRules';
 
 export function exportTimetableToExcel(
   timetable: TimetableVersion,
@@ -537,7 +539,8 @@ export function exportTimetableToPDF(options: TimetablePdfOptions): string {
 
 export function createExamDietPdfDocument(
   exams: ExamDietEntry[],
-  filterLabel = 'All Scheduled Papers'
+  filterLabel = 'All Scheduled Papers',
+  examRules: ExamRule[] = []
 ): jsPDF {
   const doc = new jsPDF({
     orientation: 'landscape',
@@ -600,6 +603,51 @@ export function createExamDietPdfDocument(
     },
   });
 
+  const orderedRules = sortExamRules(examRules);
+  if (orderedRules.length > 0) {
+    doc.addPage('a4', 'landscape');
+    const marginX = 16;
+    const maxWidth = pageWidth - marginX * 2 - 8;
+    const pageHeight = doc.internal.pageSize.getHeight();
+    let y = 20;
+
+    // Dark navy underlined heading matching reference NOTE TO CANDIDATES
+    doc.setFont('times', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(11, 29, 61);
+    const headingText = 'NOTE TO CANDIDATES';
+    doc.text(headingText, marginX, y);
+    const headingWidth = doc.getTextWidth(headingText);
+    doc.setDrawColor(11, 29, 61);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, y + 1.2, marginX + headingWidth, y + 1.2);
+    y += 11;
+
+    doc.setFont('times', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(220, 10, 10);
+
+    orderedRules.forEach((rule, idx) => {
+      const plainText = parseRuleSegments(rule.text, rule.underlinedTerms)
+        .map((seg) => seg.text)
+        .join('');
+      const wrapped = doc.splitTextToSize(plainText, maxWidth) as string[];
+      const blockHeight = wrapped.length * 5.8 + 4;
+
+      if (y + blockHeight > pageHeight - 16) {
+        doc.addPage('a4', 'landscape');
+        y = 20;
+        doc.setFont('times', 'bold');
+        doc.setFontSize(11);
+        doc.setTextColor(220, 10, 10);
+      }
+
+      doc.text(`${idx + 1}.`, marginX, y);
+      doc.text(wrapped, marginX + 8, y);
+      y += blockHeight;
+    });
+  }
+
   drawFooter(
     doc,
     'Candidates must report to designated examination venues 30 minutes prior to session start.'
@@ -611,10 +659,11 @@ export function createExamDietPdfDocument(
 export function exportExamDietToPDF(
   exams: ExamDietEntry[],
   filterLabel = 'All Scheduled Papers',
-  filename = 'CHAU_Examination_Diet_2026_2027_Sem1.pdf'
+  filename = 'CHAU_Examination_Diet_2026_2027_Sem1.pdf',
+  examRules: ExamRule[] = []
 ): string {
   const safeName = sanitizePdfFilename(filename);
-  const doc = createExamDietPdfDocument(exams, filterLabel);
+  const doc = createExamDietPdfDocument(exams, filterLabel, examRules);
   triggerPdfBlobDownload(doc, safeName);
   return safeName;
 }
